@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>스마트팜 운용 시스템 & 다작 수익률 최적화 시뮬레이터</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard / Noto Sans KR Web Fonts -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" rel="stylesheet" />
+  <!-- Chart.js for Visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', 'Noto Sans KR', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+          colors: {
+            farm: {
+              bg: '#0b1120',
+              panel: '#111827',
+              card: '#162032',
+              border: '#243247',
+              accent: '#10b981',
+              accentSoft: '#064e3b',
+              warn: '#f59e0b',
+              danger: '#ef4444',
+              info: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    /* Range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: #243247;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2px solid #ecfdf5;
+      cursor: pointer;
+    }
+    /* Map SVG selection box */
+    #map-container { user-select: none; touch-action: none; }
+    .tab-btn.active {
+      background-color: #162032;
+      color: #10b981;
+      border-color: #10b981;
+    }
+    .kpi-value {
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+    }
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: .2s;
+      border-radius: 999px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #f8fafc;
+      transition: .2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider { background-color: #10b981; }
+    input:checked + .slider:before { transform: translateX(18px); }
+    .toast-enter {
+      animation: toastSlide 0.25s ease-out forwards;
+    }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Top Header & Simulation Control Bar -->
+  <header class="sticky top-0 z-40 bg-farm-panel/95 backdrop-blur border-b border-farm-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Brand Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21V9m0 0c0-3.314 2.686-6 6-6h3v3c0 3.314-2.686 6-6 6h-3zm0 0C12 5.686 9.314 3 6 3H3v3c0 3.314 2.686 6 6 6h3z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold text-slate-100 leading-snug">AgriOS 스마트팜 관제 &amp; 다작 수익 최적화 시뮬레이터</h1>
+          <p class="text-xs text-slate-400 leading-snug">실시간 환경 제어 · 기후 연동 생육 모델 · 연간 작기 ROI 자동 탐색</p>
+        </div>
+      </div>
+
+      <!-- Simulation Playback Controls -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3 bg-farm-card border border-farm-border rounded-xl px-3 py-2">
+        <div class="flex items-center gap-2 pr-2 border-r border-farm-border">
+          <span class="text-xs text-slate-400">시뮬레이션 일자</span>
+          <span id="sim-date-display" class="text-sm font-medium text-emerald-400 tabular-nums">1월 1일 (1일차)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-play-pause" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition flex items-center gap-1.5">
+            <span id="play-icon">▶</span>
+            <span id="play-text">재생</span>
+          </button>
+          <button id="btn-reset-sim" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition">
+            초기화
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5 pl-1 border-l border-farm-border">
+          <span class="text-xs text-slate-400">배속</span>
+          <select id="sim-speed" class="bg-slate-800 border border-slate-600 rounded-md px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-emerald-500">
+            <option value="1">1일 / 초</option>
+            <option value="7" selected>1주 / 초</option>
+            <option value="30">1개월 / 초</option>
+          </select>
+        </div>
+        <div class="hidden xl:flex items-center gap-2 pl-2 border-l border-farm-border text-xs">
+          <span class="text-slate-400">누적 순수익</span>
+          <span id="header-net-profit" class="font-semibold text-sky-400 tabular-nums">0원</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1.5 overflow-x-auto pb-2.5">
+      <button data-tab="tab-map" class="tab-btn active whitespace-nowrap px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-300 hover:text-white hover:bg-farm-card/70 transition">
+        1. 부지 설정 및 지도
+      </button>
+      <button data-tab="tab-control" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-300 hover:text-white hover:bg-farm-card/70 transition">
+        2. 스마트팜 관제·운용 시스템
+      </button>
+      <button data-tab="tab-crops" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-300 hover:text-white hover:bg-farm-card/70 transition">
+        3. 작물 생육 &amp; 연간 다작 최적화
+      </button>
+      <button data-tab="tab-economy" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-300 hover:text-white hover:bg-farm-card/70 transition">
+        4. 경제성 분석 &amp; 수익률 리포트
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Persistent Live Simulation Status Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">현재 재배 작물</div>
+        <div id="strip-crop" class="mt-1 text-base kpi-value text-slate-100">딸기 (설향)</div>
+        <div id="strip-stage" class="text-xs text-emerald-400 mt-0.5">생육 진행률 0%</div>
+      </div>
+      <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">작물 건강도 (생육 적합도)</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="strip-health" class="text-base kpi-value text-emerald-400 tabular-nums">92.4%</span>
+          <span id="strip-health-badge" class="text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">양호</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+          <div id="strip-health-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 92%"></div>
+        </div>
+      </div>
+      <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">설정 부지 면적</div>
+        <div id="strip-area" class="mt-1 text-base kpi-value text-slate-100 tabular-nums">1,000 m²</div>
+        <div id="strip-pyeong" class="text-xs text-slate-400 mt-0.5 tabular-nums">약 302.5 평 · 경기도 남부</div>
+      </div>
+      <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">시간당 소비전력 / 추정 전기료</div>
+        <div id="strip-power" class="mt-1 text-base kpi-value text-amber-400 tabular-nums">12.4 kW</div>
+        <div id="strip-power-cost" class="text-xs text-slate-400 mt-0.5 tabular-nums">약 1,090원 / 시간 (농사용)</div>
+      </div>
+      <div class="col-span-2 lg:col-span-1 bg-farm-card border border-farm-border rounded-xl p-3.5">
+        <div class="text-xs text-slate-400">연간 예상 ROI (수익률)</div>
+        <div id="strip-roi" class="mt-1 text-base kpi-value text-sky-400 tabular-nums">+48.2%</div>
+        <div id="strip-annual-profit" class="text-xs text-slate-400 mt-0.5 tabular-nums">연 순수익 약 0원</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: 부지 설정 및 지도 -->
+    <section id="tab-map" class="tab-panel space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Interactive Korea SVG Map -->
+        <div class="lg:col-span-7 bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5 flex flex-col">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-base font-semibold text-slate-100">인터랙티브 한국 스마트팜 부지 선택 지도</h2>
+              <p class="text-xs text-slate-400">지도 위에서 마우스/터치로 드래그하여 부지 영역을 설정하거나, 지역 프리셋 버튼을 클릭하세요.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button class="region-preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-600" data-region="gyeonggi">경기/서울</button>
+              <button class="region-preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-600" data-region="gangwon">강원 내륙</button>
+              <button class="region-preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-600" data-region="chungnam">충남 서해</button>
+              <button class="region-preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-600" data-region="jeonnam">전남 남해</button>
+              <button class="region-preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-600" data-region="gyeongbuk">경북 내륙</button>
+              <button class="region-preset px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-600" data-region="jeju">제주</button>
+            </div>
+          </div>
+
+          <div id="map-container" class="relative w-full h-[380px] sm:h-[430px] rounded-xl bg-[#091224] border border-farm-border overflow-hidden cursor-crosshair">
+            <svg id="korea-map-svg" viewBox="0 0 600 680" class="w-full h-full">
+              <!-- Latitude / Longitude Grid -->
+              <defs>
+                <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+                  <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#17243d" stroke-width="1"/>
+                </pattern>
+              </defs>
+              <rect width="600" height="680" fill="url(#grid)" />
+              <!-- Grid Lat/Lon Labels -->
+              <text x="12" y="130" fill="#475569" font-size="11">38°N</text>
+              <text x="12" y="250" fill="#475569" font-size="11">37°N</text>
+              <text x="12" y="370" fill="#475569" font-size="11">36°N</text>
+              <text x="12" y="490" fill="#475569" font-size="11">35°N</text>
+              <text x="12" y="610" fill="#475569" font-size="11">34°N</text>
+              <text x="115" y="22" fill="#475569" font-size="11">126°E</text>
+              <text x="235" y="22" fill="#475569" font-size="11">127°E</text>
+              <text x="355" y="22" fill="#475569" font-size="11">128°E</text>
+              <text x="475" y="22" fill="#475569" font-size="11">129°E</text>
+
+              <!-- Stylized Accurate Silhouette of South Korea -->
+              <path d="M185,118 L242,102 L308,90 L368,105 L425,132 L456,195 L485,270 L492,350 L482,425 L455,468 L410,482 L365,500 L315,525 L260,545 L210,552 L175,520 L165,468 L178,418 L152,375 L140,320 L162,272 L150,220 L165,165 Z"
+                    fill="#14233c" stroke="#334b70" stroke-width="2" />
+              <!-- Jeju Island -->
+              <path d="M168,595 C195,582 238,582 256,598 C264,610 245,626 212,626 C180,626 158,610 168,595 Z"
+                    fill="#14233c" stroke="#334b70" stroke-width="2" />
+              <!-- Ulleungdo -->
+              <circle cx="535" cy="230" r="6" fill="#14233c" stroke="#334b70" stroke-width="1.5" />
+
+              <!-- Regional Markers -->
+              <g font-size="11" fill="#94a3b8" text-anchor="middle">
+                <circle cx="215" cy="195" r="4" fill="#38bdf8" /><text x="215" y="185">경기/서울</text>
+                <circle cx="350" cy="180" r="4" fill="#38bdf8" /><text x="350" y="170">강원 내륙</text>
+                <circle cx="205" cy="310" r="4" fill="#38bdf8" /><text x="205" y="300">충남 서해</text>
+                <circle cx="385" cy="330" r="4" fill="#38bdf8" /><text x="385" y="320">경북 내륙</text>
+                <circle cx="235" cy="480" r="4" fill="#38bdf8" /><text x="235" y="470">전남 남해</text>
+                <circle cx="212" cy="605" r="4" fill="#38bdf8" /><text x="212" y="642">제주</text>
+              </g>
+
+              <!-- Interactive Selected Farm Zone Rectangle -->
+              <rect id="selection-rect" x="195" y="175" width="46" height="40" rx="4"
+                    fill="rgba(16, 185, 129, 0.25)" stroke="#10b981" stroke-width="2" stroke-dasharray="4 2" />
+              <circle id="selection-center" cx="218" cy="195" r="4" fill="#10b981" />
+            </svg>
+            <div class="absolute bottom-3 left-3 bg-slate-900/85 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-300 pointer-events-none">
+              선택 좌표: <span id="map-coords" class="text-emerald-400 font-medium tabular-nums">37.38°N, 127.05°E</span>
+            </div>
+            <div class="absolute bottom-3 right-3 bg-slate-900/85 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-300 pointer-events-none">
+              드래그 영역: <span id="map-area-badge" class="text-emerald-400 font-medium tabular-nums">1,000 m²</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Climate Data & Site Configuration -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <div class="bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5 space-y-4">
+            <h2 class="text-base font-semibold text-slate-100">부지 조건 및 조회 월 선택</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">선택 지역명</label>
+                <input id="site-region-name" type="text" value="경기/서울 권역" class="w-full bg-slate-900 border border-farm-border rounded-lg px-3 py-2 text-sm text-slate-100" readonly />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">지형 특성</label>
+                <input id="site-terrain" type="text" value="내륙 평야지" class="w-full bg-slate-900 border border-farm-border rounded-lg px-3 py-2 text-sm text-slate-100" readonly />
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-slate-400">스마트팜 부지 면적 직접 조절</span>
+                <span id="area-slider-label" class="text-emerald-400 font-medium tabular-nums">1,000 m² (302.5평)</span>
+              </div>
+              <input id="area-slider" type="range" min="200" max="5000" step="50" value="1000" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-slate-400">기후 조회 기준 월 (1~12월)</span>
+                <span id="climate-month-label" class="text-sky-400 font-medium">1월 (겨울)</span>
+              </div>
+              <input id="climate-month-slider" type="range" min="1" max="12" step="1" value="1" class="w-full" />
+            </div>
+          </div>
+
+          <div class="bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5 flex-1">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold text-slate-100">자동 산출 지역·월별 기후 데이터</h3>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">기상 평균 추정</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-slate-900/70 border border-farm-border rounded-xl p-3">
+                <div class="text-xs text-slate-400">평균 외기 온도</div>
+                <div id="clim-temp" class="mt-1 text-xl kpi-value text-sky-300 tabular-nums">-2.4 ℃</div>
+                <div id="clim-temp-range" class="text-[11px] text-slate-500 mt-0.5">일교차 ±9.2℃</div>
+              </div>
+              <div class="bg-slate-900/70 border border-farm-border rounded-xl p-3">
+                <div class="text-xs text-slate-400">평균 상대 습도</div>
+                <div id="clim-humidity" class="mt-1 text-xl kpi-value text-cyan-300 tabular-nums">58 %</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">결로 주의 지수 보통</div>
+              </div>
+              <div class="bg-slate-900/70 border border-farm-border rounded-xl p-3">
+                <div class="text-xs text-slate-400">일평균 일조량</div>
+                <div id="clim-solar" class="mt-1 text-xl kpi-value text-amber-300 tabular-nums">9.4 MJ/m²</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">광합성 유효광 보정</div>
+              </div>
+              <div class="bg-slate-900/70 border border-farm-border rounded-xl p-3">
+                <div class="text-xs text-slate-400">월 강수량</div>
+                <div id="clim-rain" class="mt-1 text-xl kpi-value text-indigo-300 tabular-nums">22 mm</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">빗물 저장 활용 가능</div>
+              </div>
+            </div>
+            <div class="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200 leading-relaxed">
+              💡 <strong>부지 진단:</strong> 설정하신 지역과 월의 외기 조건은 스마트팜 관제 시스템(탭 2)의 냉난방·제습·LED 보광 전력 소모량 계산과 작물 생육 속도 시뮬레이션에 실시간으로 연동됩니다.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 스마트팜 관제·운용 시스템 -->
+    <section id="tab-control" class="tab-panel hidden space-y-5">
+      <!-- Outdoor vs Indoor Live Comparison -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+          <div class="text-xs text-slate-400">온도 (내부 / 외기)</div>
+          <div class="mt-1 text-lg kpi-value text-slate-100 tabular-nums"><span id="env-in-temp">22.0</span>℃</div>
+          <div class="text-xs text-sky-400 tabular-nums">외기 <span id="env-out-temp">-2.4</span>℃</div>
+        </div>
+        <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+          <div class="text-xs text-slate-400">습도 (내부 / 외기)</div>
+          <div class="mt-1 text-lg kpi-value text-slate-100 tabular-nums"><span id="env-in-hum">65</span>%</div>
+          <div class="text-xs text-cyan-400 tabular-nums">외기 <span id="env-out-hum">58</span>%</div>
+        </div>
+        <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+          <div class="text-xs text-slate-400">CO₂ 농도 (내부)</div>
+          <div class="mt-1 text-lg kpi-value text-emerald-400 tabular-nums"><span id="env-in-co2">850</span> ppm</div>
+          <div class="text-xs text-slate-400">외기 기준 420 ppm</div>
+        </div>
+        <div class="bg-farm-card border border-farm-border rounded-xl p-3.5">
+          <div class="text-xs text-slate-400">광량 (자연광+LED)</div>
+          <div class="mt-1 text-lg kpi-value text-amber-300 tabular-nums"><span id="env-in-lux">380</span> µmol</div>
+          <div class="text-xs text-slate-400 tabular-nums">자연광 <span id="env-out-lux">140</span> µmol</div>
+        </div>
+        <div class="col-span-2 md:col-span-1 bg-farm-card border border-farm-border rounded-xl p-3.5">
+          <div class="text-xs text-slate-400">양액 EC / pH</div>
+          <div class="mt-1 text-lg kpi-value text-violet-300 tabular-nums"><span id="env-in-ec">1.6</span> / <span id="env-in-ph">6.0</span></div>
+          <div class="text-xs text-slate-400">목표 범위 유지 중</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Set-point Configuration -->
+        <div class="lg:col-span-6 bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-slate-100">환경 목표치 (Set-point) 설정</h2>
+              <p class="text-xs text-slate-400">자동 모드에서는 아래 목표치를 맞추기 위해 구동기가 지능적으로 제어됩니다.</p>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-900 border border-farm-border rounded-lg px-2.5 py-1.5">
+              <span class="text-xs text-slate-300">자동 제어</span>
+              <label class="switch">
+                <input id="toggle-auto-mode" type="checkbox" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="space-y-3.5">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">목표 온도 (℃)</span>
+                <span id="sp-temp-val" class="text-emerald-400 font-medium tabular-nums">22.0 ℃</span>
+              </div>
+              <input id="sp-temp" type="range" min="10" max="32" step="0.5" value="22" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">목표 상대 습도 (%)</span>
+                <span id="sp-hum-val" class="text-emerald-400 font-medium tabular-nums">65 %</span>
+              </div>
+              <input id="sp-hum" type="range" min="35" max="90" step="1" value="65" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">목표 CO₂ 농도 (ppm)</span>
+                <span id="sp-co2-val" class="text-emerald-400 font-medium tabular-nums">850 ppm</span>
+              </div>
+              <input id="sp-co2" type="range" min="400" max="1500" step="50" value="850" class="w-full" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">목표 광량 (µmol/m²/s)</span>
+                <span id="sp-lux-val" class="text-emerald-400 font-medium tabular-nums">380 µmol</span>
+              </div>
+              <input id="sp-lux" type="range" min="100" max="800" step="20" value="380" class="w-full" />
+            </div>
+            <div class="grid grid-cols-2 gap-4 pt-1">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300">양액 EC (dS/m)</span>
+                  <span id="sp-ec-val" class="text-violet-300 font-medium tabular-nums">1.6</span>
+                </div>
+                <input id="sp-ec" type="range" min="0.6" max="3.5" step="0.1" value="1.6" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-300">양액 pH</span>
+                  <span id="sp-ph-val" class="text-violet-300 font-medium tabular-nums">6.0</span>
+                </div>
+                <input id="sp-ph" type="range" min="5.0" max="7.5" step="0.1" value="6.0" class="w-full" />
+              </div>
+            </div>
+          </div>
+          <div class="pt-2 border-t border-farm-border flex items-center justify-between">
+            <span class="text-xs text-slate-400">현재 재배 작물 권장 환경에 맞추기</span>
+            <button id="btn-apply-optimal-sp" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition">
+              권장 Set-point 자동 적용
+            </button>
+          </div>
+        </div>
+
+        <!-- Actuator Control Panel -->
+        <div class="lg:col-span-6 bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-100">구동기 (Actuator) 상태 및 수동 제어</h2>
+            <p class="text-xs text-slate-400 mb-3">수동 제어 시 자동 제어 토글이 해제되며, 전력 소모량이 즉시 반영됩니다.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="actuator-grid">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div class="bg-slate-900/80 border border-farm-border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-xs text-slate-400">실시간 총 소비전력 (부지 면적 비례)</div>
+              <div class="text-2xl kpi-value text-amber-400 tabular-nums mt-0.5"><span id="ctrl-total-kw">12.4</span> kW</div>
+            </div>
+            <div class="text-left sm:text-right">
+              <div class="text-xs text-slate-400">추정 시간당 / 일간 전기요금</div>
+              <div class="text-sm font-semibold text-slate-100 tabular-nums mt-0.5">
+                <span id="ctrl-hourly-cost">1,090</span>원/시 · <span id="ctrl-daily-cost">26,160</span>원/일
+              </div>
+              <div class="text-[11px] text-slate-500">농사용(을) 기본 단가 88원/kWh 적용</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 작물 생육 시뮬레이터 & 연간 다작 최적화 -->
+    <section id="tab-crops" class="tab-panel hidden space-y-5">
+      <!-- Annual Multi-Cropping Scheduler -->
+      <div class="bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-100">연간 다작(작기) 스케줄러 (1월 ~ 12월)</h2>
+            <p class="text-xs text-slate-400">월별 칸을 클릭해 재배 작물을 변경하거나, 자동 최적화 알고리즘으로 1년 순수익(ROI) 극대화 조합을 찾으세요.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-auto-optimize" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition shadow-sm">
+              연간 최적 다작 조합 자동 탐색
+            </button>
+            <button id="btn-reset-schedule" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-medium transition">
+              기본 작기 복원
+            </button>
+          </div>
+        </div>
+
+        <!-- 12-Month Timeline Grid -->
+        <div id="schedule-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-2">
+          <!-- Populated by JS -->
+        </div>
+
+        <div id="optimizer-summary" class="mt-4 hidden p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 leading-relaxed">
+          <!-- Optimizer result text -->
+        </div>
+      </div>
+
+      <!-- Crop Presets Library -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="crop-cards-container">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- TAB 4: 경제성 분석 및 수익률 리포트 -->
+    <section id="tab-economy" class="tab-panel hidden space-y-5">
+      <!-- Annual KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-farm-card border border-farm-border rounded-xl p-4">
+          <div class="text-xs text-slate-400">연간 예상 총 매출</div>
+          <div id="eco-revenue" class="mt-1 text-xl kpi-value text-emerald-400 tabular-nums">0원</div>
+          <div class="text-[11px] text-slate-500 mt-1">작물별 월 도매 시세 반영</div>
+        </div>
+        <div class="bg-farm-card border border-farm-border rounded-xl p-4">
+          <div class="text-xs text-slate-400">연간 예상 총 운영비용</div>
+          <div id="eco-cost" class="mt-1 text-xl kpi-value text-amber-400 tabular-nums">0원</div>
+          <div id="eco-cost-sub" class="text-[11px] text-slate-500 mt-1">전력 · 비료 · 인건비 포함</div>
+        </div>
+        <div class="bg-farm-card border border-farm-border rounded-xl p-4">
+          <div class="text-xs text-slate-400">연간 예상 순수익</div>
+          <div id="eco-profit" class="mt-1 text-xl kpi-value text-sky-400 tabular-nums">0원</div>
+          <div class="text-[11px] text-slate-500 mt-1">매출 − 총 운영비용</div>
+        </div>
+        <div class="bg-farm-card border border-farm-border rounded-xl p-4">
+          <div class="text-xs text-slate-400">투자 대비 수익률 (ROI)</div>
+          <div id="eco-roi" class="mt-1 text-xl kpi-value text-indigo-300 tabular-nums">0%</div>
+          <div class="text-[11px] text-slate-500 mt-1">순수익 / 총 운영비용 × 100</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-8 bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-100 mb-3">월별 매출 vs 운영비용 · 순수익 추이 (만원)</h3>
+          <div class="relative h-[300px] w-full">
+            <canvas id="chart-finance"></canvas>
+          </div>
+        </div>
+        <div class="lg:col-span-4 bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-slate-100 mb-3">연간 운영비용 구성 비율</h3>
+          <div class="relative h-[300px] w-full flex items-center justify-center">
+            <canvas id="chart-cost-breakdown"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-farm-card border border-farm-border rounded-2xl p-4 sm:p-5">
+        <h3 class="text-sm font-semibold text-slate-100 mb-3">월별 작물 건강도(생육 적합도 %) 및 수확량 지수 추이</h3>
+        <div class="relative h-[230px] w-full">
+          <canvas id="chart-health"></canvas>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. DATA MODELS (REGIONS, CROPS, ACTUATORS)
+    // =========================================================================
+    const REGIONS = {
+      gyeonggi: {
+        name: '경기/서울 권역', terrain: '내륙 평야지', lat: 37.38, lon: 127.05,
+        cx: 215, cy: 195,
+        monthlyTemp: [-2.4, 0.4, 6.2, 13.0, 18.6, 22.8, 25.4, 26.1, 21.4, 14.8, 7.2, 0.2],
+        monthlyHum: [58, 55, 56, 54, 61, 69, 78, 76, 68, 63, 61, 59],
+        monthlySolar: [9.4, 11.8, 15.2, 17.6, 19.8, 18.5, 14.2, 15.1, 14.3, 12.1, 9.2, 8.1],
+        monthlyRain: [22, 26, 46, 75, 98, 135, 345, 290, 155, 50, 48, 24]
+      },
+      gangwon: {
+        name: '강원 내륙 권역', terrain: '고랭지/산간', lat: 37.75, lon: 128.40,
+        cx: 350, cy: 180,
+        monthlyTemp: [-5.6, -2.8, 3.2, 10.1, 15.8, 20.1, 22.9, 23.4, 18.2, 11.6, 4.1, -3.1],
+        monthlyHum: [60, 58, 57, 56, 63, 72, 82, 81, 74, 67, 63, 60],
+        monthlySolar: [10.1, 12.4, 15.8, 18.2, 20.4, 19.1, 14.8, 15.6, 14.6, 12.5, 9.6, 8.7],
+        monthlyRain: [26, 30, 52, 80, 105, 140, 320, 280, 170, 58, 52, 28]
+      },
+      chungnam: {
+        name: '충남 서해 권역', terrain: '해안 평야지', lat: 36.45, lon: 126.75,
+        cx: 205, cy: 310,
+        monthlyTemp: [-0.8, 1.5, 6.8, 13.2, 18.5, 22.6, 25.6, 26.5, 21.8, 15.4, 8.6, 1.8],
+        monthlyHum: [66, 64, 64, 63, 69, 75, 83, 81, 75, 70, 68, 67],
+        monthlySolar: [9.8, 12.5, 16.0, 18.8, 20.9, 19.5, 15.4, 16.2, 15.0, 12.8, 9.9, 8.6],
+        monthlyRain: [28, 32, 48, 76, 95, 145, 290, 260, 145, 52, 54, 30]
+      },
+      gyeongbuk: {
+        name: '경북 내륙 권역', terrain: '분지/내륙', lat: 36.25, lon: 128.60,
+        cx: 385, cy: 330,
+        monthlyTemp: [0.2, 2.8, 8.1, 14.6, 20.1, 23.8, 26.4, 27.1, 22.0, 15.6, 8.8, 2.2],
+        monthlyHum: [54, 52, 53, 52, 58, 67, 76, 75, 70, 64, 59, 55],
+        monthlySolar: [10.6, 13.1, 16.5, 19.2, 21.2, 19.8, 16.0, 16.8, 15.4, 13.2, 10.4, 9.2],
+        monthlyRain: [20, 26, 44, 70, 88, 130, 240, 230, 135, 42, 38, 18]
+      },
+      jeonnam: {
+        name: '전남 남해 권역', terrain: '해안 온난지', lat: 34.95, lon: 127.05,
+        cx: 235, cy: 480,
+        monthlyTemp: [2.4, 4.3, 8.9, 14.4, 19.2, 22.9, 26.0, 27.2, 23.1, 17.2, 10.9, 4.8],
+        monthlyHum: [65, 63, 64, 66, 72, 79, 85, 82, 76, 69, 66, 65],
+        monthlySolar: [10.4, 12.9, 16.2, 18.6, 20.2, 18.4, 15.6, 16.9, 15.2, 13.4, 10.5, 9.1],
+        monthlyRain: [34, 46, 76, 118, 142, 210, 285, 255, 165, 62, 58, 32]
+      },
+      jeju: {
+        name: '제주 권역', terrain: '도서 해양성', lat: 33.42, lon: 126.55,
+        cx: 212, cy: 605,
+        monthlyTemp: [6.1, 6.8, 10.2, 14.8, 18.9, 22.4, 26.2, 27.4, 23.8, 18.9, 13.5, 8.4],
+        monthlyHum: [67, 66, 66, 68, 74, 81, 82, 80, 75, 68, 66, 66],
+        monthlySolar: [9.0, 11.4, 14.8, 17.5, 19.6, 17.6, 16.5, 17.8, 15.0, 13.0, 9.8, 8.2],
+        monthlyRain: [65, 72, 95, 130, 155, 215, 240, 265, 205, 95, 82, 62]
+      }
+    };
+
+    const CROPS = {
+      strawberry: {
+        id: 'strawberry', name: '딸기 (설향)', color: '#f43f5e', badgeBg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+        optTemp: [17, 22], optHum: [60, 75], optLux: 380, optCo2: 850, optEc: 1.5, optPh: 6.0,
+        yieldPerM2Monthly: 1.45, // kg/m²/month
+        fertCostPerM2Monthly: 850, // 원/m²/month
+        laborCostPerM2Monthly: 1100,
+        monthlyPrice: [19500, 17000, 13500, 10500, 9200, 9500, 11000, 12000, 14500, 17500, 20500, 22000]
+      },
+      tomato: {
+        id: 'tomato', name: '완숙토마토', color: '#ef4444', badgeBg: 'bg-red-500/20 text-red-300 border-red-500/40',
+        optTemp: [21, 26], optHum: [60, 70], optLux: 450, optCo2: 900, optEc: 2.2, optPh: 5.8,
+        yieldPerM2Monthly: 3.1,
+        fertCostPerM2Monthly: 720,
+        laborCostPerM2Monthly: 950,
+        monthlyPrice: [5200, 5600, 4900, 4100, 3600, 3400, 3900, 4500, 4800, 4600, 4900, 5500]
+      },
+      paprika: {
+        id: 'paprika', name: '파프리카', color: '#f59e0b', badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        optTemp: [20, 25], optHum: [65, 78], optLux: 460, optCo2: 850, optEc: 2.5, optPh: 5.7,
+        yieldPerM2Monthly: 2.4,
+        fertCostPerM2Monthly: 800,
+        laborCostPerM2Monthly: 1050,
+        monthlyPrice: [7400, 7900, 6800, 5600, 5000, 4900, 5500, 6100, 6700, 6500, 6900, 7800]
+      },
+      lettuce: {
+        id: 'lettuce', name: '유럽형 엽채류', color: '#10b981', badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+        optTemp: [15, 21], optHum: [55, 70], optLux: 260, optCo2: 750, optEc: 1.4, optPh: 6.0,
+        yieldPerM2Monthly: 2.8,
+        fertCostPerM2Monthly: 520,
+        laborCostPerM2Monthly: 750,
+        monthlyPrice: [5400, 5100, 4800, 4600, 4900, 5800, 6800, 7200, 6300, 5500, 5100, 5600]
+      },
+      basil: {
+        id: 'basil', name: '스위트 바질', color: '#14b8a6', badgeBg: 'bg-teal-500/20 text-teal-300 border-teal-500/40',
+        optTemp: [22, 28], optHum: [55, 68], optLux: 360, optCo2: 800, optEc: 1.6, optPh: 6.1,
+        yieldPerM2Monthly: 1.35,
+        fertCostPerM2Monthly: 650,
+        laborCostPerM2Monthly: 880,
+        monthlyPrice: [12500, 12800, 11800, 11000, 10800, 11500, 12200, 12600, 12000, 11900, 12400, 13200]
+      },
+      ginseng: {
+        id: 'ginseng', name: '새싹삼', color: '#a855f7', badgeBg: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+        optTemp: [16, 20], optHum: [68, 80], optLux: 180, optCo2: 700, optEc: 1.0, optPh: 5.8,
+        yieldPerM2Monthly: 0.72,
+        fertCostPerM2Monthly: 1450, // 묘삼 비용 포함
+        laborCostPerM2Monthly: 1200,
+        monthlyPrice: [33000, 34000, 31500, 30000, 32500, 31000, 30500, 31500, 35000, 34500, 33500, 35500]
+      }
+    };
+
+    const ACTUATOR_META = [
+      { id: 'hvac', name: '냉난방기 (히트펌프)', desc: '실내 온도 항온 제어', kwPer1000m2: 14.5 },
+      { id: 'led', name: 'LED 보광등 시스템', desc: '광합성 유효광 보충', kwPer1000m2: 9.2 },
+      { id: 'fan', name: '순환 환풍기', desc: '내부 기류 및 CO₂ 순환', kwPer1000m2: 2.1 },
+      { id: 'pump', name: '양액 관수 펌프', desc: 'EC/pH 자동 양액 공급', kwPer1000m2: 1.8 },
+      { id: 'dehum', name: '제습기', desc: '결로·곰팡이 방지', kwPer1000m2: 4.5 },
+      { id: 'hum', name: '초음파 가습기', desc: '건조기 습도 보충', kwPer1000m2: 1.6 }
+    ];
+
+    const ELEC_RATE_KRW_PER_KWH = 88; // 농사용(을) 평균 단가 기준
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      regionKey: 'gyeonggi',
+      areaM2: 1000,
+      climateMonth: 1, // 1..12
+      autoMode: true,
+      setpoints: { temp: 22.0, hum: 65, co2: 850, lux: 380, ec: 1.6, ph: 6.0 },
+      actuators: { hvac: true, led: true, fan: true, pump: true, dehum: false, hum: false },
+      schedule: [
+        'strawberry', 'strawberry', 'strawberry',
+        'lettuce', 'lettuce', 'basil',
+        'basil', 'basil', 'lettuce',
+        'strawberry', 'strawberry', 'strawberry'
+      ],
+      // Simulation Playback
+      simRunning: false,
+      simDay: 1, // 1..365
+      simSpeed: 7,
+      simTimer: null,
+      cumNetProfit: 0
+    };
+
+    // Charts references
+    let financeChart = null;
+    let costChart = null;
+    let healthChart = null;
+
+    // =========================================================================
+    // 3. UTILITIES & TOAST
+    // =========================================================================
+    function formatKRW(num) {
+      const rounded = Math.round(num);
+      return rounded.toLocaleString('ko-KR') + '원';
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colorMap = {
+        info: 'bg-slate-800 border-slate-600 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+        warn: 'bg-amber-950/95 border-amber-500/60 text-amber-200'
+      };
+      el.className = `toast-enter px-4 py-2.5 rounded-xl border text-xs shadow-lg ${colorMap[type] || colorMap.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function getSeasonName(m) {
+      if (m >= 3 && m <= 5) return '봄';
+      if (m >= 6 && m <= 8) return '여름';
+      if (m >= 9 && m <= 11) return '가을';
+      return '겨울';
+    }
+
+    function dayToMonthAndDay(dayOfYear) {
+      const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+      let d = ((dayOfYear - 1) % 365) + 1;
+      for (let i = 0; i < 12; i++) {
+        if (d <= daysInMonth[i]) return { month: i + 1, day: d };
+        d -= daysInMonth[i];
+      }
+      return { month: 12, day: 31 };
+    }
+
+    // =========================================================================
+    // 4. PHYSICS & ECONOMICS CALCULATIONS
+    // =========================================================================
+    function getCropHealthForMonth(crop, tempSet, humSet, luxSet) {
+      // Score 0..100 based on distance from crop optimal ranges
+      const [tMin, tMax] = crop.optTemp;
+      let tScore = 100;
+      if (tempSet < tMin) tScore = Math.max(20, 100 - (tMin - tempSet) * 8);
+      else if (tempSet > tMax) tScore = Math.max(20, 100 - (tempSet - tMax) * 8);
+
+      const [hMin, hMax] = crop.optHum;
+      let hScore = 100;
+      if (humSet < hMin) hScore = Math.max(30, 100 - (hMin - humSet) * 1.5);
+      else if (humSet > hMax) hScore = Math.max(30, 100 - (humSet - hMax) * 1.5);
+
+      const luxDiff = Math.abs(luxSet - crop.optLux);
+      const lScore = Math.max(40, 100 - (luxDiff / crop.optLux) * 45);
+
+      return Math.round((tScore * 0.45 + hScore * 0.30 + lScore * 0.25) * 10) / 10;
+    }
+
+    function calculateMonthlyMetrics(monthIdx, cropId, regionKey, areaM2) {
+      // monthIdx: 0..11
+      const region = REGIONS[regionKey];
+      const crop = CROPS[cropId];
+      const outTemp = region.monthlyTemp[monthIdx];
+      const outHum = region.monthlyHum[monthIdx];
+      const solar = region.monthlySolar[monthIdx];
+
+      // Target optimal temp inside for that crop
+      const targetTemp = (crop.optTemp[0] + crop.optTemp[1]) / 2;
+      const tempDelta = Math.abs(targetTemp - outTemp);
+      const humDelta = Math.abs(((crop.optHum[0] + crop.optHum[1]) / 2) - outHum);
+      const naturalLux = solar * 15; // rough conversion
+      const ledNeededRatio = Math.max(0, Math.min(1, (crop.optLux - naturalLux) / 400));
+
+      const areaFactor = areaM2 / 1000;
+      // Monthly energy consumption (kWh)
+      const hvacKwh = areaFactor * (tempDelta * 360 + 400);
+      const ledKwh = areaFactor * (ledNeededRatio * 2600 + 300);
+      const baseKwh = areaFactor * (1350 + humDelta * 25);
+      const totalKwh = hvacKwh + ledKwh + baseKwh;
+
+      const elecCost = totalKwh * ELEC_RATE_KRW_PER_KWH;
+      const fertCost = areaM2 * crop.fertCostPerM2Monthly;
+      const laborCost = areaM2 * crop.laborCostPerM2Monthly;
+      const totalCost = elecCost + fertCost + laborCost;
+
+      const health = getCropHealthForMonth(crop, targetTemp, (crop.optHum[0] + crop.optHum[1]) / 2, crop.optLux);
+      const yieldKg = areaM2 * crop.yieldPerM2Monthly * (health / 100);
+      const price = crop.monthlyPrice[monthIdx];
+      const revenue = yieldKg * price;
+      const profit = revenue - totalCost;
+
+      return {
+        month: monthIdx + 1,
+        cropId,
+        health,
+        yieldKg,
+        revenue,
+        elecCost,
+        fertCost,
+        laborCost,
+        totalCost,
+        profit
+      };
+    }
+
+    function calculateAnnualSimulation() {
+      const monthly = [];
+      let totalRevenue = 0, totalElec = 0, totalFert = 0, totalLabor = 0, totalCost = 0, totalProfit = 0;
+
+      for (let m = 0; m < 12; m++) {
+        const res = calculateMonthlyMetrics(m, state.schedule[m], state.regionKey, state.areaM2);
+        monthly.push(res);
+        totalRevenue += res.revenue;
+        totalElec += res.elecCost;
+        totalFert += res.fertCost;
+        totalLabor += res.laborCost;
+        totalCost += res.totalCost;
+        totalProfit += res.profit;
+      }
+
+      const roi = totalCost > 0 ? (totalProfit / totalCost) * 100 : 0;
+      return { monthly, totalRevenue, totalElec, totalFert, totalLabor, totalCost, totalProfit, roi };
+    }
+
+    // =========================================================================
+    // 5. UI UPDATERS
+    // =========================================================================
+    function updateAllUI() {
+      updateClimateUI();
+      updateControlUI();
+      updateScheduleUI();
+      updateEconomyUI();
+      updateHeaderStrip();
+    }
+
+    function updateHeaderStrip() {
+      const { month, day } = dayToMonthAndDay(state.simDay);
+      const activeCrop = CROPS[state.schedule[month - 1]];
+      const region = REGIONS[state.regionKey];
+      const annual = calculateAnnualSimulation();
+
+      document.getElementById('sim-date-display').textContent = `${month}월 ${day}일 (${state.simDay}일차)`;
+      document.getElementById('strip-crop').textContent = activeCrop.name;
+      const stagePct = Math.round((day / 30) * 100);
+      document.getElementById('strip-stage').textContent = `월 생육 진행률 ${Math.min(100, stagePct)}%`;
+
+      const health = getCropHealthForMonth(activeCrop, state.setpoints.temp, state.setpoints.hum, state.setpoints.lux);
+      document.getElementById('strip-health').textContent = `${health.toFixed(1)}%`;
+      document.getElementById('strip-health-bar').style.width = `${health}%`;
+      const hBadge = document.getElementById('strip-health-badge');
+      const hBar = document.getElementById('strip-health-bar');
+      if (health >= 85) {
+        hBadge.textContent = '양호';
+        hBadge.className = 'text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300';
+        hBar.className = 'h-full bg-emerald-500 transition-all duration-300';
+      } else if (health >= 65) {
+        hBadge.textContent = '주의';
+        hBadge.className = 'text-[11px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300';
+        hBar.className = 'h-full bg-amber-500 transition-all duration-300';
+      } else {
+        hBadge.textContent = '위험';
+        hBadge.className = 'text-[11px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300';
+        hBar.className = 'h-full bg-rose-500 transition-all duration-300';
+      }
+
+      const pyeong = (state.areaM2 * 0.3025).toFixed(1);
+      document.getElementById('strip-area').textContent = `${state.areaM2.toLocaleString('ko-KR')} m²`;
+      document.getElementById('strip-pyeong').textContent = `약 ${pyeong} 평 · ${region.name}`;
+      document.getElementById('map-area-badge').textContent = `${state.areaM2.toLocaleString('ko-KR')} m²`;
+
+      const { totalKw, hourlyCost } = computeCurrentPower();
+      document.getElementById('strip-power').textContent = `${totalKw.toFixed(1)} kW`;
+      document.getElementById('strip-power-cost').textContent = `약 ${Math.round(hourlyCost).toLocaleString('ko-KR')}원 / 시간`;
+
+      const roiSign = annual.roi >= 0 ? '+' : '';
+      document.getElementById('strip-roi').textContent = `${roiSign}${annual.roi.toFixed(1)}%`;
+      document.getElementById('strip-annual-profit').textContent = `연 순수익 약 ${Math.round(annual.totalProfit / 10000).toLocaleString('ko-KR')}만원`;
+
+      const netEl = document.getElementById('header-net-profit');
+      netEl.textContent = formatKRW(state.cumNetProfit);
+      netEl.className = `font-semibold tabular-nums ${state.cumNetProfit >= 0 ? 'text-sky-400' : 'text-rose-400'}`;
+    }
+
+    function updateClimateUI() {
+      const region = REGIONS[state.regionKey];
+      const m = state.climateMonth - 1;
+      const pyeong = (state.areaM2 * 0.3025).toFixed(1);
+
+      document.getElementById('site-region-name').value = region.name;
+      document.getElementById('site-terrain').value = region.terrain;
+      document.getElementById('area-slider-label').textContent = `${state.areaM2.toLocaleString('ko-KR')} m² (${pyeong}평)`;
+      document.getElementById('climate-month-label').textContent = `${state.climateMonth}월 (${getSeasonName(state.climateMonth)})`;
+      document.getElementById('map-coords').textContent = `${region.lat.toFixed(2)}°N, ${region.lon.toFixed(2)}°E`;
+
+      const temp = region.monthlyTemp[m];
+      document.getElementById('clim-temp').textContent = `${temp.toFixed(1)} ℃`;
+      document.getElementById('clim-temp-range').textContent = `일교차 ±${(region.terrain.includes('내륙') ? 10.2 : 6.4).toFixed(1)}℃`;
+      document.getElementById('clim-humidity').textContent = `${region.monthlyHum[m]} %`;
+      document.getElementById('clim-solar').textContent = `${region.monthlySolar[m].toFixed(1)} MJ/m²`;
+      document.getElementById('clim-rain').textContent = `${region.monthlyRain[m]} mm`;
+    }
+
+    function computeCurrentPower() {
+      const areaFactor = state.areaM2 / 1000;
+      let totalKw = 0;
+      ACTUATOR_META.forEach(a => {
+        if (state.actuators[a.id]) totalKw += a.kwPer1000m2 * areaFactor;
+      });
+      const hourlyCost = totalKw * ELEC_RATE_KRW_PER_KWH;
+      return { totalKw, hourlyCost };
+    }
+
+    function updateControlUI() {
+      const region = REGIONS[state.regionKey];
+      const m = state.climateMonth - 1;
+      const outTemp = region.monthlyTemp[m];
+      const outHum = region.monthlyHum[m];
+      const outLux = Math.round(region.monthlySolar[m] * 15);
+
+      if (state.autoMode) {
+        state.actuators.hvac = Math.abs(state.setpoints.temp - outTemp) > 2;
+        state.actuators.led = state.setpoints.lux > outLux + 40;
+        state.actuators.fan = true;
+        state.actuators.pump = true;
+        state.actuators.dehum = outHum > state.setpoints.hum + 5;
+        state.actuators.hum = outHum < state.setpoints.hum - 8;
+      }
+
+      document.getElementById('env-out-temp').textContent = outTemp.toFixed(1);
+      document.getElementById('env-out-hum').textContent = outHum;
+      document.getElementById('env-out-lux').textContent = outLux;
+
+      document.getElementById('env-in-temp').textContent = state.actuators.hvac ? state.setpoints.temp.toFixed(1) : (outTemp + 3).toFixed(1);
+      document.getElementById('env-in-hum').textContent = (state.actuators.dehum || state.actuators.hum) ? state.setpoints.hum : outHum;
+      document.getElementById('env-in-co2').textContent = state.actuators.fan ? state.setpoints.co2 : Math.max(420, state.setpoints.co2 - 250);
+      document.getElementById('env-in-lux').textContent = state.actuators.led ? state.setpoints.lux : outLux;
+      document.getElementById('env-in-ec').textContent = state.setpoints.ec.toFixed(1);
+      document.getElementById('env-in-ph').textContent = state.setpoints.ph.toFixed(1);
+
+      document.getElementById('sp-temp-val').textContent = `${state.setpoints.temp.toFixed(1)} ℃`;
+      document.getElementById('sp-hum-val').textContent = `${state.setpoints.hum} %`;
+      document.getElementById('sp-co2-val').textContent = `${state.setpoints.co2} ppm`;
+      document.getElementById('sp-lux-val').textContent = `${state.setpoints.lux} µmol`;
+      document.getElementById('sp-ec-val').textContent = state.setpoints.ec.toFixed(1);
+      document.getElementById('sp-ph-val').textContent = state.setpoints.ph.toFixed(1);
+
+      // Render Actuators
+      const grid = document.getElementById('actuator-grid');
+      const areaFactor = state.areaM2 / 1000;
+      grid.innerHTML = ACTUATOR_META.map(a => {
+        const isOn = state.actuators[a.id];
+        const kw = (a.kwPer1000m2 * areaFactor).toFixed(1);
+        return `
+          <div class="bg-slate-900/75 border ${isOn ? 'border-emerald-500/40' : 'border-farm-border'} rounded-xl p-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-medium text-slate-100">${a.name}</div>
+              <div class="text-[11px] text-slate-400">${a.desc} · <span class="${isOn ? 'text-amber-400' : 'text-slate-500'}">${kw} kW</span></div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" class="actuator-toggle" data-id="${a.id}" ${isOn ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.actuator-toggle').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const id = e.target.dataset.id;
+          state.autoMode = false;
+          document.getElementById('toggle-auto-mode').checked = false;
+          state.actuators[id] = e.target.checked;
+          updateControlUI();
+          updateHeaderStrip();
+        });
+      });
+
+      const { totalKw, hourlyCost } = computeCurrentPower();
+      document.getElementById('ctrl-total-kw').textContent = totalKw.toFixed(1);
+      document.getElementById('ctrl-hourly-cost').textContent = Math.round(hourlyCost).toLocaleString('ko-KR');
+      document.getElementById('ctrl-daily-cost').textContent = Math.round(hourlyCost * 24).toLocaleString('ko-KR');
+    }
+
+    function updateScheduleUI() {
+      const grid = document.getElementById('schedule-grid');
+      const cropKeys = Object.keys(CROPS);
+
+      grid.innerHTML = state.schedule.map((cropId, idx) => {
+        const crop = CROPS[cropId];
+        const mRes = calculateMonthlyMetrics(idx, cropId, state.regionKey, state.areaM2);
+        return `
+          <div class="bg-slate-900/80 border border-farm-border rounded-xl p-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-200">${idx + 1}월</span>
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${crop.color}"></span>
+            </div>
+            <select class="month-crop-select w-full bg-slate-800 border border-slate-600 rounded-md px-1.5 py-1 text-[11px] text-slate-100 focus:outline-none focus:border-emerald-500" data-month="${idx}">
+              ${cropKeys.map(k => `<option value="${k}" ${k === cropId ? 'selected' : ''}>${CROPS[k].name}</option>`).join('')}
+            </select>
+            <div class="text-[10px] ${mRes.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular-nums font-medium">
+              ${mRes.profit >= 0 ? '+' : ''}${Math.round(mRes.profit / 10000).toLocaleString('ko-KR')}만원
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.month-crop-select').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const m = parseInt(e.target.dataset.month, 10);
+          state.schedule[m] = e.target.value;
+          updateScheduleUI();
+          updateEconomyUI();
+          updateHeaderStrip();
+        });
+      });
+
+      // Crop Presets Cards
+      const container = document.getElementById('crop-cards-container');
+      container.innerHTML = cropKeys.map(k => {
+        const c = CROPS[k];
+        const avgPrice = Math.round(c.monthlyPrice.reduce((a, b) => a + b, 0) / 12);
+        return `
+          <div class="bg-farm-card border border-farm-border rounded-2xl p-4 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-semibold text-slate-100">${c.name}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded border ${c.badgeBg}">최적 ${c.optTemp[0]}~${c.optTemp[1]}℃</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs text-slate-300">
+              <div class="bg-slate-900/60 rounded-lg p-2">습도: ${c.optHum[0]}~${c.optHum[1]}%</div>
+              <div class="bg-slate-900/60 rounded-lg p-2">광량: ${c.optLux} µmol</div>
+              <div class="bg-slate-900/60 rounded-lg p-2">월 수확: ${c.yieldPerM2Monthly} kg/m²</div>
+              <div class="bg-slate-900/60 rounded-lg p-2">연 평균가: ${avgPrice.toLocaleString('ko-KR')}원</div>
+            </div>
+            <div class="text-[11px] text-slate-400">
+              EC ${c.optEc} · pH ${c.optPh} · 비료/영양제 월 ${c.fertCostPerM2Monthly.toLocaleString('ko-KR')}원/m²
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateEconomyUI() {
+      const annual = calculateAnnualSimulation();
+
+      document.getElementById('eco-revenue').textContent = `${Math.round(annual.totalRevenue / 10000).toLocaleString('ko-KR')}만원`;
+      document.getElementById('eco-cost').textContent = `${Math.round(annual.totalCost / 10000).toLocaleString('ko-KR')}만원`;
+      document.getElementById('eco-profit').textContent = `${Math.round(annual.totalProfit / 10000).toLocaleString('ko-KR')}만원`;
+      document.getElementById('eco-roi').textContent = `${annual.roi >= 0 ? '+' : ''}${annual.roi.toFixed(1)}%`;
+
+      const labels = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
+      const revData = annual.monthly.map(m => Math.round(m.revenue / 10000));
+      const costData = annual.monthly.map(m => Math.round(m.totalCost / 10000));
+      const profitData = annual.monthly.map(m => Math.round(m.profit / 10000));
+      const healthData = annual.monthly.map(m => m.health);
+
+      // Chart 1: Finance
+      const ctxFin = document.getElementById('chart-finance').getContext('2d');
+      if (financeChart) financeChart.destroy();
+      financeChart = new Chart(ctxFin, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: '매출 (만원)', data: revData, backgroundColor: 'rgba(16, 185, 129, 0.75)', borderRadius: 4 },
+            { label: '운영비용 (만원)', data: costData, backgroundColor: 'rgba(245, 158, 11, 0.75)', borderRadius: 4 },
+            { label: '순수익 (만원)', data: profitData, type: 'line', borderColor: '#38bdf8', backgroundColor: '#38bdf8', tension: 0.3, borderWidth: 2.5, pointRadius: 3 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1', font: { family: 'Pretendard' } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+
+      // Chart 2: Cost Breakdown
+      const ctxCost = document.getElementById('chart-cost-breakdown').getContext('2d');
+      if (costChart) costChart.destroy();
+      costChart = new Chart(ctxCost, {
+        type: 'doughnut',
+        data: {
+          labels: ['전기요금', '비료·영양제', '인건비·관리비'],
+          datasets: [{
+            data: [Math.round(annual.totalElec / 10000), Math.round(annual.totalFert / 10000), Math.round(annual.totalLabor / 10000)],
+            backgroundColor: ['#f59e0b', '#10b981', '#6366f1'],
+            borderColor: '#162032',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', padding: 14 } } }
+        }
+      });
+
+      // Chart 3: Health Trend
+      const ctxHealth = document.getElementById('chart-health').getContext('2d');
+      if (healthChart) healthChart.destroy();
+      healthChart = new Chart(ctxHealth, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: '작물 건강도 (생육 적합도 %)',
+            data: healthData,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16, 185, 129, 0.15)',
+            fill: true,
+            tension: 0.35,
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#cbd5e1' } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { min: 40, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. EVENT LISTENERS & INTERACTIVE MAP
+    // =========================================================================
+    function initEvents() {
+      // Tab switching
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+          btn.classList.add('active');
+          document.getElementById(btn.dataset.tab).classList.remove('hidden');
+          if (btn.dataset.tab === 'tab-economy') updateEconomyUI();
+        });
+      });
+
+      // Region Preset Buttons
+      document.querySelectorAll('.region-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.region;
+          selectRegion(key);
+          showToast(`${REGIONS[key].name} 부지가 선택되었습니다.`, 'info');
+        });
+      });
+
+      // Interactive SVG Drag Area Selection
+      const svg = document.getElementById('korea-map-svg');
+      const rectEl = document.getElementById('selection-rect');
+      const centerEl = document.getElementById('selection-center');
+      let isDragging = false;
+      let startX = 0, startY = 0;
+
+      function getSvgCoords(evt) {
+        const pt = svg.createSVGPoint();
+        const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        pt.x = clientX;
+        pt.y = clientY;
+        return pt.matrixTransform(svg.getScreenCTM().inverse());
+      }
+
+      function onDragStart(evt) {
+        isDragging = true;
+        const p = getSvgCoords(evt);
+        startX = p.x; startY = p.y;
+      }
+
+      function onDragMove(evt) {
+        if (!isDragging) return;
+        evt.preventDefault();
+        const p = getSvgCoords(evt);
+        const x = Math.min(startX, p.x);
+        const y = Math.min(startY, p.y);
+        const w = Math.max(18, Math.abs(p.x - startX));
+        const h = Math.max(18, Math.abs(p.y - startY));
+        rectEl.setAttribute('x', x);
+        rectEl.setAttribute('y', y);
+        rectEl.setAttribute('width', w);
+        rectEl.setAttribute('height', h);
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        centerEl.setAttribute('cx', cx);
+        centerEl.setAttribute('cy', cy);
+
+        // Compute area proportional to dragged box
+        const area = Math.min(5000, Math.max(200, Math.round((w * h * 0.55) / 50) * 50));
+        state.areaM2 = area;
+        document.getElementById('area-slider').value = area;
+      }
+
+      function onDragEnd() {
+        if (!isDragging) return;
+        isDragging = false;
+        const cx = parseFloat(centerEl.getAttribute('cx'));
+        const cy = parseFloat(centerEl.getAttribute('cy'));
+        // Find nearest region
+        let bestKey = 'gyeonggi', bestDist = Infinity;
+        Object.keys(REGIONS).forEach(k => {
+          const r = REGIONS[k];
+          const d = Math.hypot(r.cx - cx, r.cy - cy);
+          if (d < bestDist) { bestDist = d; bestKey = k; }
+        });
+        state.regionKey = bestKey;
+        updateAllUI();
+        showToast(`드래그 영역 설정 완료: ${REGIONS[bestKey].name} · ${state.areaM2.toLocaleString('ko-KR')} m²`, 'success');
+      }
+
+      svg.addEventListener('mousedown', onDragStart);
+      svg.addEventListener('mousemove', onDragMove);
+      window.addEventListener('mouseup', onDragEnd);
+      svg.addEventListener('touchstart', onDragStart, { passive: false });
+      svg.addEventListener('touchmove', onDragMove, { passive: false });
+      window.addEventListener('touchend', onDragEnd);
+
+      // Sliders
+      document.getElementById('area-slider').addEventListener('input', (e) => {
+        state.areaM2 = parseInt(e.target.value, 10);
+        updateAllUI();
+      });
+
+      document.getElementById('climate-month-slider').addEventListener('input', (e) => {
+        state.climateMonth = parseInt(e.target.value, 10);
+        updateClimateUI();
+        updateControlUI();
+      });
+
+      // Auto mode toggle
+      document.getElementById('toggle-auto-mode').addEventListener('change', (e) => {
+        state.autoMode = e.target.checked;
+        updateControlUI();
+        updateHeaderStrip();
+      });
+
+      // Set-point sliders
+      const bindSP = (id, key, isFloat = false) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          state.setpoints[key] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+          updateControlUI();
+          updateHeaderStrip();
+        });
+      };
+      bindSP('sp-temp', 'temp', true);
+      bindSP('sp-hum', 'hum', false);
+      bindSP('sp-co2', 'co2', false);
+      bindSP('sp-lux', 'lux', false);
+      bindSP('sp-ec', 'ec', true);
+      bindSP('sp-ph', 'ph', true);
+
+      // Apply optimal setpoints for current crop
+      document.getElementById('btn-apply-optimal-sp').addEventListener('click', () => {
+        const { month } = dayToMonthAndDay(state.simDay);
+        const crop = CROPS[state.schedule[month - 1]];
+        state.setpoints.temp = (crop.optTemp[0] + crop.optTemp[1]) / 2;
+        state.setpoints.hum = Math.round((crop.optHum[0] + crop.optHum[1]) / 2);
+        state.setpoints.co2 = crop.optCo2;
+        state.setpoints.lux = crop.optLux;
+        state.setpoints.ec = crop.optEc;
+        state.setpoints.ph = crop.optPh;
+        document.getElementById('sp-temp').value = state.setpoints.temp;
+        document.getElementById('sp-hum').value = state.setpoints.hum;
+        document.getElementById('sp-co2').value = state.setpoints.co2;
+        document.getElementById('sp-lux').value = state.setpoints.lux;
+        document.getElementById('sp-ec').value = state.setpoints.ec;
+        document.getElementById('sp-ph').value = state.setpoints.ph;
+        state.autoMode = true;
+        document.getElementById('toggle-auto-mode').checked = true;
+        updateControlUI();
+        updateHeaderStrip();
+        showToast(`${crop.name} 최적 생육 환경 Set-point가 적용되었습니다.`, 'success');
+      });
+
+      // Multi-cropping Optimizer
+      document.getElementById('btn-auto-optimize').addEventListener('click', () => {
+        const cropKeys = Object.keys(CROPS);
+        const newSchedule = [];
+        for (let m = 0; m < 12; m++) {
+          let bestCrop = cropKeys[0];
+          let bestProfit = -Infinity;
+          cropKeys.forEach(k => {
+            const res = calculateMonthlyMetrics(m, k, state.regionKey, state.areaM2);
+            if (res.profit > bestProfit) {
+              bestProfit = res.profit;
+              bestCrop = k;
+            }
+          });
+          newSchedule.push(bestCrop);
+        }
+        state.schedule = newSchedule;
+        const annual = calculateAnnualSimulation();
+        updateAllUI();
+
+        const summary = document.getElementById('optimizer-summary');
+        summary.classList.remove('hidden');
+        summary.innerHTML = `<strong>최적 다작 탐색 완료 (${REGIONS[state.regionKey].name} · ${state.areaM2.toLocaleString('ko-KR')} m²):</strong> 연간 예상 순수익 <strong>${formatKRW(annual.totalProfit)}</strong> (ROI <strong>+${annual.roi.toFixed(1)}%</strong>) 조합이 1~12월 스케줄에 자동 반영되었습니다.`;
+        showToast('연간 최적 다작 조합이 적용되었습니다.', 'success');
+      });
+
+      document.getElementById('btn-reset-schedule').addEventListener('click', () => {
+        state.schedule = ['strawberry', 'strawberry', 'strawberry', 'lettuce', 'lettuce', 'basil', 'basil', 'basil', 'lettuce', 'strawberry', 'strawberry', 'strawberry'];
+        document.getElementById('optimizer-summary').classList.add('hidden');
+        updateAllUI();
+        showToast('기본 다작 스케줄로 복원되었습니다.', 'info');
+      });
+
+      // Simulation Playback
+      document.getElementById('btn-play-pause').addEventListener('click', toggleSimulation);
+      document.getElementById('btn-reset-sim').addEventListener('click', resetSimulation);
+      document.getElementById('sim-speed').addEventListener('change', (e) => {
+        state.simSpeed = parseInt(e.target.value, 10);
+      });
+    }
+
+    function selectRegion(key) {
+      state.regionKey = key;
+      const r = REGIONS[key];
+      const rectEl = document.getElementById('selection-rect');
+      const centerEl = document.getElementById('selection-center');
+      rectEl.setAttribute('x', r.cx - 23);
+      rectEl.setAttribute('y', r.cy - 20);
+      rectEl.setAttribute('width', 46);
+      rectEl.setAttribute('height', 40);
+      centerEl.setAttribute('cx', r.cx);
+      centerEl.setAttribute('cy', r.cy);
+      updateAllUI();
+    }
+
+    function toggleSimulation() {
+      const btn = document.getElementById('btn-play-pause');
+      const icon = document.getElementById('play-icon');
+      const text = document.getElementById('play-text');
+      if (state.simRunning) {
+        state.simRunning = false;
+        clearInterval(state.simTimer);
+        icon.textContent = '▶';
+        text.textContent = '재생';
+        btn.classList.replace('bg-amber-600', 'bg-emerald-600');
+      } else {
+        state.simRunning = true;
+        icon.textContent = '⏸';
+        text.textContent = '일시정지';
+        btn.classList.replace('bg-emerald-600', 'bg-amber-600');
+        state.simTimer = setInterval(() => {
+          state.simDay += state.simSpeed;
+          if (state.simDay > 365) {
+            state.simDay = 1;
+            state.cumNetProfit = 0;
+            showToast('1년(365일) 시뮬레이션이 완료되어 새해 1일차부터 다시 시작합니다.', 'info');
+          }
+          const { month } = dayToMonthAndDay(state.simDay);
+          state.climateMonth = month;
+          document.getElementById('climate-month-slider').value = month;
+
+          const mRes = calculateMonthlyMetrics(month - 1, state.schedule[month - 1], state.regionKey, state.areaM2);
+          state.cumNetProfit += (mRes.profit / 30) * state.simSpeed;
+
+          updateClimateUI();
+          updateControlUI();
+          updateHeaderStrip();
+        }, 1000);
+      }
+    }
+
+    function resetSimulation() {
+      if (state.simRunning) toggleSimulation();
+      state.simDay = 1;
+      state.climateMonth = 1;
+      state.cumNetProfit = 0;
+      document.getElementById('climate-month-slider').value = 1;
+      updateAllUI();
+      showToast('시뮬레이션이 1월 1일로 초기화되었습니다.', 'info');
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      initEvents();
+      updateAllUI();
+    });
+  </script>
+</body>
+</html>
